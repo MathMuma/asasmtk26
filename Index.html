@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASAS Matematika</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: Arial, Helvetica, sans-serif; background: #f4f6fb; color: #1f2937; }
+  .card { max-width: 420px; margin: 7vh auto; padding: 24px; background: #fff; border-radius: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.08); }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { margin: 6px 0 14px; font-size: 14px; line-height: 1.5; }
+  label { display: block; font-size: 13px; margin: 12px 0 4px; font-weight: bold; }
+  input { width: 100%; padding: 12px; font-size: 16px; border: 1px solid #c7cdd8; border-radius: 8px; }
+  button { width: 100%; padding: 13px; margin-top: 16px; font-size: 16px; font-weight: bold; color: #fff; background: #2F5597; border: 0; border-radius: 8px; }
+  button:disabled { opacity: .6; }
+  .err { color: #b91c1c; font-size: 14px; margin-top: 10px; min-height: 18px; }
+  .rules { background: #fff8e1; border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.5; }
+  #layarUjian { display: none; flex-direction: column; height: 100%; }
+  #bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: #2F5597; color: #fff; font-size: 12px; }
+  #bar button { width: auto; margin: 0; padding: 8px 12px; font-size: 13px; background: #16a34a; }
+  #frame { flex: 1; width: 100%; border: 0; background: #fff; }
+  #layarKonfirmasi { display: none; }
+  .nama { font-size: 22px; font-weight: bold; margin: 8px 0 0; color: #1f2937; }
+  .kelas { font-size: 15px; margin: 2px 0 14px; color: #4b5563; }
+  button.abu { background: #6b7280; margin-top: 10px; }
+  #layarAkhir { display: none; }
+  .merah { color: #b91c1c; } .hijau { color: #15803d; }
+</style>
+</head>
+<body>
+
+<div id="layarMasuk">
+  <div class="card">
+    <h1>Ujian Matematika</h1>
+    <p>Masukkan nomor peserta dan token dari gurumu.</p>
+    <div class="rules">
+      <b>Aturan:</b> selama ujian jangan pindah aplikasi/tab, jangan buka split screen atau jendela lain.
+      Kalau keluar, sesi berakhir dan kamu harus meminta token baru dari guru.
+    </div>
+    <label for="no">Nomor Peserta</label>
+    <input id="no" inputmode="numeric" autocomplete="off" placeholder="contoh di kartu: 03-121 → isi dengan: 3121">
+    <label for="token">Token</label>
+    <input id="token" autocomplete="off" autocapitalize="characters" placeholder="token dari guru">
+    <button id="btnMasuk" onclick="masuk()">Mulai Ujian</button>
+    <div class="err" id="err"></div>
+  </div>
+</div>
+
+<div id="layarKonfirmasi">
+  <div class="card">
+    <h1>Konfirmasi identitas</h1>
+    <p>Pastikan ini benar-benar kamu. Soal ujian akan dibuka atas nama:</p>
+    <div class="nama" id="namaKonfirmasi"></div>
+    <div class="kelas" id="kelasKonfirmasi"></div>
+    <div class="rules">Kalau kamu menekan <b>Ya</b>, ujian dimulai. Kalau ini bukan kamu, tekan <b>Bukan saya</b> lalu cek lagi nomor pesertamu.</div>
+    <button id="btnYa" onclick="konfirmasiYa()">Ya, itu saya. Mulai ujian</button>
+    <button class="abu" onclick="bukanSaya()">Bukan saya</button>
+    <div class="err" id="errKonfirmasi"></div>
+  </div>
+</div>
+
+<div id="layarUjian">
+  <div id="bar">
+    <span id="info"></span>
+    <button onclick="selesai()">Saya sudah selesai</button>
+  </div>
+  <iframe id="frame" title="Soal ujian"></iframe>
+</div>
+
+<div id="layarAkhir">
+  <div class="card">
+    <h1 id="judulAkhir"></h1>
+    <p id="isiAkhir"></p>
+  </div>
+</div>
+
+<script>
+// ===== PENGATURAN: ganti baris di bawah dengan link /exec dari Apps Script =====
+const API_URL = 'https://script.google.com/a/macros/guru.smp.belajar.id/s/AKfycbwqyQ22AnHPvwmdfgkOd6238YFlJZI7jjWl24vT9LY8lMIbZmjyT_fczX968bzTb-JcZw/exec';
+// ===============================================================================
+const CFG = { tinggi: 0.55, lebar: 0.10, fokus: true, maks: 10 };  // samakan dengan Code.gs
+
+let S = null, aktif = false, base = null, fokusSalah = 0, resizeT = null, terpasang = false;
+
+function el(id) { return document.getElementById(id); }
+function tampil(id) {
+  ['layarMasuk', 'layarKonfirmasi', 'layarUjian', 'layarAkhir'].forEach(x => {
+    el(x).style.display = (x === id) ? (x === 'layarUjian' ? 'flex' : 'block') : 'none';
+  });
+}
+
+// Panggil Apps Script tanpa membawa cookie akun Google (sehingga masalah banyak akun tidak terjadi)
+async function api(params, keepalive) {
+  const u = new URL(API_URL);
+  Object.keys(params).forEach(k => u.searchParams.set(k, params[k]));
+  u.searchParams.set('_', Date.now());
+  const res = await fetch(u.toString(), { method: 'GET', credentials: 'omit', redirect: 'follow', keepalive: !!keepalive });
+  return res.json();
+}
+
+let K = null;   // data anak yang sedang menunggu konfirmasi
+
+async function masuk() {
+  const no = el('no').value.trim(), tk = el('token').value.trim();
+  if (!no || !tk) { el('err').textContent = 'Isi nomor peserta dan token.'; return; }
+  if (API_URL.indexOf('GANTI_') === 0) { el('err').textContent = 'Halaman belum diatur oleh guru (link server kosong).'; return; }
+  el('btnMasuk').disabled = true;
+  el('err').textContent = 'Memeriksa...';
+  try {
+    const r = await api({ aksi: 'cek', no: no, token: tk });     // hanya memeriksa, token BELUM terpakai
+    el('btnMasuk').disabled = false;
+    if (!r.ok) { el('err').textContent = r.pesan || 'Gagal masuk.'; return; }
+    K = { no: no, token: tk };
+    el('namaKonfirmasi').textContent = r.nama;
+    el('kelasKonfirmasi').textContent = 'Kelas ' + r.kelas;
+    el('errKonfirmasi').textContent = '';
+    el('btnYa').disabled = false;
+    el('err').textContent = '';
+    tampil('layarKonfirmasi');
+  } catch (e) {
+    el('btnMasuk').disabled = false;
+    el('err').textContent = 'Gagal terhubung. Periksa internet lalu coba lagi.';
+  }
+}
+
+async function konfirmasiYa() {
+  el('btnYa').disabled = true;
+  el('errKonfirmasi').textContent = 'Memulai...';
+  try {
+    const r = await api({ aksi: 'mulai', no: K.no, token: K.token });   // di sini token terpakai
+    if (!r.ok) { el('errKonfirmasi').textContent = r.pesan || 'Gagal memulai.'; el('btnYa').disabled = false; return; }
+    S = r; K = null;
+    mulaiUjian();
+  } catch (e) {
+    el('errKonfirmasi').textContent = 'Gagal terhubung. Coba tekan lagi.';
+    el('btnYa').disabled = false;
+  }
+}
+
+function bukanSaya() {
+  K = null;
+  el('no').value = ''; el('token').value = ''; el('err').textContent = '';
+  tampil('layarMasuk');
+}
+
+function orient() { return (screen.orientation && screen.orientation.type) || String(window.orientation); }
+function ukurBase() { base = { w: window.innerWidth, h: window.innerHeight, o: orient() }; }
+
+function mulaiUjian() {
+  tampil('layarUjian');
+  el('info').textContent = S.nama + ' • Token ke-' + S.urutan;
+  el('frame').src = S.formUrl;
+  aktif = false; fokusSalah = 0;
+  setTimeout(() => { ukurBase(); aktif = true; }, 2500);   // beri waktu layar stabil
+  if (!terpasang) { pasangPemantau(); terpasang = true; }
+}
+
+function cekUkuran() {
+  if (!aktif || !base) return;
+  if (orient() !== base.o) {                      // HP diputar: ukur ulang, bukan pelanggaran
+    aktif = false;
+    setTimeout(() => { ukurBase(); aktif = true; }, 900);
+    return;
+  }
+  const dLebar = Math.abs(window.innerWidth - base.w) / base.w;
+  if (dLebar > CFG.lebar || window.innerHeight < base.h * CFG.tinggi) {
+    keluar('Ukuran layar berubah (split screen/pop-up)');
+  }
+}
+
+function pasangPemantau() {
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keluar('Pindah aplikasi/tab'); });
+  window.addEventListener('pagehide', () => keluar('Halaman ditutup'));
+  window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(cekUkuran, 250); });
+  window.addEventListener('beforeunload', e => { if (aktif) { e.preventDefault(); e.returnValue = ''; } });
+  setInterval(() => {
+    cekUkuran();
+    if (CFG.fokus && aktif) {
+      fokusSalah = document.hasFocus() ? 0 : fokusSalah + 1;
+      if (fokusSalah >= 3) keluar('Jendela lain aktif');
+    }
+  }, 1000);
+}
+
+function keluar(alasan) {
+  if (!aktif) return;
+  aktif = false;
+  el('frame').src = 'about:blank';               // soal langsung disembunyikan
+  api({ aksi: 'akhir', row: S.row, no: S.no, status: 'Hangus', alasan: alasan }, true).catch(() => {});
+  const habis = S.urutan >= CFG.maks;
+  el('judulAkhir').innerHTML = '<span class="merah">Sesi berakhir</span>';
+  el('isiAkhir').textContent = 'Kamu meninggalkan halaman ujian, jadi token ke-' + S.urutan + ' hangus. ' +
+    (habis ? 'Jatah token kamu sudah habis. Temui guru.'
+           : 'Minta token baru ke guru, lalu buka ulang halaman ini.');
+  tampil('layarAkhir');
+}
+
+function selesai() {
+  if (!confirm('Pastikan kamu sudah menekan tombol KIRIM di formulir. Yakin sudah selesai?')) return;
+  aktif = false;
+  api({ aksi: 'akhir', row: S.row, no: S.no, status: 'Selesai', alasan: '' }, true).catch(() => {});
+  el('frame').src = 'about:blank';
+  el('judulAkhir').innerHTML = '<span class="hijau">Selesai</span>';
+  el('isiAkhir').textContent = 'Terima kasih, ' + S.nama + '. Kamu boleh menutup halaman ini.';
+  tampil('layarAkhir');
+}
+</script>
+</body>
+</html>
