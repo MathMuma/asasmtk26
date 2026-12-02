@@ -32,7 +32,7 @@
 
 <div id="layarMasuk">
   <div class="card">
-    <h1>Ujian Matematika</h1>
+    <h1>ASAS Matematika</h1>
     <p>Masukkan nomor peserta dan token dari gurumu.</p>
     <div class="rules">
       <b>Aturan:</b> selama ujian jangan pindah aplikasi/tab, jangan buka split screen atau jendela lain.
@@ -80,6 +80,7 @@
 const API_URL = 'https://script.google.com/a/macros/guru.smp.belajar.id/s/AKfycbwqyQ22AnHPvwmdfgkOd6238YFlJZI7jjWl24vT9LY8lMIbZmjyT_fczX968bzTb-JcZw/exec';
 // ===============================================================================
 const CFG = { tinggi: 0.55, lebar: 0.10, fokus: true, maks: 10 };  // samakan dengan Code.gs
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 let S = null, aktif = false, base = null, fokusSalah = 0, resizeT = null, terpasang = false;
 
@@ -164,7 +165,7 @@ function cekUkuran() {
     return;
   }
   const dLebar = Math.abs(window.innerWidth - base.w) / base.w;
-  if (dLebar > CFG.lebar || window.innerHeight < base.h * CFG.tinggi) {
+  if (dLebar > CFG.lebar || (!IOS && window.innerHeight < base.h * CFG.tinggi)) {
     keluar('Ukuran layar berubah (split screen/pop-up)');
   }
 }
