@@ -35,7 +35,7 @@
     <h1>ASAS Matematika</h1>
     <p>Masukkan nomor peserta dan token dari gurumu.</p>
     <div class="rules">
-      <b>Aturan:</b> selama ujian jangan pindah aplikasi/tab, jangan buka split screen atau jendela lain.
+      <b>Aturan:</b> selama ujian jangan keluar dari halaman ujian.
       Kalau keluar, sesi berakhir dan kamu harus meminta token baru dari guru.
     </div>
     <label for="no">Nomor Peserta</label>
@@ -79,10 +79,10 @@
 // ===== PENGATURAN: ganti baris di bawah dengan link /exec dari Apps Script =====
 const API_URL = 'https://script.google.com/a/macros/guru.smp.belajar.id/s/AKfycbwqyQ22AnHPvwmdfgkOd6238YFlJZI7jjWl24vT9LY8lMIbZmjyT_fczX968bzTb-JcZw/exec';
 // ===============================================================================
-const CFG = { tinggi: 0.55, lebar: 0.10, fokus: true, maks: 10 };  // samakan dengan Code.gs
-const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// Deteksi ukuran layar / split screen sudah DIHAPUS. Yang aktif: pindah app/tab dan fokus jendela.
+const CFG = { fokus: true, maks: 10 };   // fokus: false = matikan deteksi "jendela lain aktif"
 
-let S = null, aktif = false, base = null, fokusSalah = 0, resizeT = null, terpasang = false;
+let S = null, aktif = false, fokusSalah = 0, terpasang = false;
 
 function el(id) { return document.getElementById(id); }
 function tampil(id) {
@@ -145,38 +145,20 @@ function bukanSaya() {
   tampil('layarMasuk');
 }
 
-function orient() { return (screen.orientation && screen.orientation.type) || String(window.orientation); }
-function ukurBase() { base = { w: window.innerWidth, h: window.innerHeight, o: orient() }; }
-
 function mulaiUjian() {
   tampil('layarUjian');
   el('info').textContent = S.nama + ' • Token ke-' + S.urutan;
   el('frame').src = S.formUrl;
   aktif = false; fokusSalah = 0;
-  setTimeout(() => { ukurBase(); aktif = true; }, 2500);   // beri waktu layar stabil
+  setTimeout(() => { aktif = true; }, 2500);   // beri waktu halaman Form dimuat
   if (!terpasang) { pasangPemantau(); terpasang = true; }
-}
-
-function cekUkuran() {
-  if (!aktif || !base) return;
-  if (orient() !== base.o) {                      // HP diputar: ukur ulang, bukan pelanggaran
-    aktif = false;
-    setTimeout(() => { ukurBase(); aktif = true; }, 900);
-    return;
-  }
-  const dLebar = Math.abs(window.innerWidth - base.w) / base.w;
-  if (dLebar > CFG.lebar || (!IOS && window.innerHeight < base.h * CFG.tinggi)) {
-    keluar('Ukuran layar berubah (split screen/pop-up)');
-  }
 }
 
 function pasangPemantau() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) keluar('Pindah aplikasi/tab'); });
   window.addEventListener('pagehide', () => keluar('Halaman ditutup'));
-  window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(cekUkuran, 250); });
   window.addEventListener('beforeunload', e => { if (aktif) { e.preventDefault(); e.returnValue = ''; } });
   setInterval(() => {
-    cekUkuran();
     if (CFG.fokus && aktif) {
       fokusSalah = document.hasFocus() ? 0 : fokusSalah + 1;
       if (fokusSalah >= 3) keluar('Jendela lain aktif');
